@@ -6,12 +6,17 @@ on:
   pull_request:
     branches: [main, develop]
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     name: Lint & Format Check
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -24,27 +29,70 @@ jobs:
           version: latest
 
       - name: Install dependencies
-        run: uv sync --all-extras
+        run: uv sync --extra dev
 
-      - name: Run ruff
-        run: uv run ruff check .
+      # Existing style debt is reported below. Require touched Python files to
+      # be clean, so daily labs are gated without reformatting unrelated code.
+      - name: Check changed Python files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            mapfile -d '' files < <(git ls-files -z -- '*.py')
+          else
+            git cat-file -e "$BASE_SHA^{commit}"
+            git diff --name-only --diff-filter=ACMR -z "$BASE_SHA" HEAD -- '*.py' > "$RUNNER_TEMP/changed-python"
+            mapfile -d '' files < "$RUNNER_TEMP/changed-python"
+          fi
+          if (( ${#files[@]} )); then
+            uv run --no-sync ruff check -- "${files[@]}"
+            uv run --no-sync black --check -- "${files[@]}"
+          else
+            echo "No changed Python files."
+          fi
 
-      - name: Run black (check)
-        run: uv run black --check .
-
-      - name: Run mypy
-        run: uv run mypy core/
+      - name: Run mypy on all core modules
+        run: uv run --no-sync mypy core/
 
       - name: Check import boundaries (core only)
         run: |
-          echo "Checking that non-core modules don't import SDK directly..."
-          ! grep -r "from openai import\|from anthropic import\|import openai\|import anthropic" \
-            --include="*.py" fundamentals/ prompt_engineering/ rag/ agents/ multi_agent/ \
-            evaluation/ deployment/ 2>/dev/null || exit 1
+          if git grep -nE 'from (openai|anthropic) import|import (openai|anthropic)' -- 'fundamentals/**/*.py' 'prompt-engineering/**/*.py' 'rag/**/*.py' 'agents/**/*.py' 'multi-agent/**/*.py' 'evaluation/**/*.py' 'deployment/**/*.py'; then
+            exit 1
+          else
+            status=$?
+            test "$status" -eq 1
+          fi
+
+  legacy-style:
+    name: Full-tree style audit (non-blocking baseline)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v2
+        with:
+          version: latest
+      - name: Report all existing Ruff and Black findings
+        shell: bash
+        run: |
+          uv tool run ruff check . --statistics || ruff_status=$?
+          uv tool run black --check . || black_status=$?
+          echo "Full-tree Ruff exit: ${ruff_status:-0}; Black exit: ${black_status:-0}." >> "$GITHUB_STEP_SUMMARY"
+          if [[ "${ruff_status:-0}" != 0 || "${black_status:-0}" != 0 ]]; then
+            echo "::warning::Existing repository-wide style debt; changed Python files are checked by the blocking lint job."
+            exit 1
+          fi
 
   test:
     name: Unit Tests
     runs-on: ubuntu-latest
+    env:
+      ENABLE_TRACING: "false"
     steps:
       - uses: actions/checkout@v4
 
@@ -59,13 +107,10 @@ jobs:
           version: latest
 
       - name: Install dependencies
-        run: uv sync --all-extras
+        run: uv sync --extra dev
 
-      - name: Run pytest (fast tests only)
-        run: uv run pytest -v tests/ core/ -m "not slow and not requires_api" --tb=short
-
-      - name: Generate coverage report
-        run: uv run pytest --cov=core --cov-report=xml tests/ core/
+      - name: Run pytest (fast tests and coverage, no provider keys)
+        run: uv run --no-sync pytest -v tests/ core/ -m "not slow and not integration and not requires_api" --tb=short --cov=core --cov-report=xml
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v3
@@ -82,22 +127,24 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build (no push)
+      - name: Build SDK smoke image (no push)
         uses: docker/build-push-action@v5
         with:
           context: .
+          load: true
           push: false
           tags: aiengineer:ci
 
-  eval-gate:
-    name: Eval Gate (Placeholder)
+      - name: Smoke test installed SDK offline
+        run: docker run --rm --network none aiengineer:ci
+
+  labs:
+    name: Offline 2027 Labs
     runs-on: ubuntu-latest
-    if: ${{ github.event_name == 'pull_request' }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Placeholder for eval-gate
-        run: |
-          echo "Eval gate CI check — will be activated in Phase 6"
-          echo "This will run LLM-as-judge regression tests"
-          exit 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Execute standalone labs with their own tests
+        run: python -I scripts/check_labs.py

@@ -21,9 +21,7 @@ class Settings(BaseSettings):
         default="anthropic/claude-3-5-haiku-20241022",
         description="Default LLM model (cheap-first routing)",
     )
-    FALLBACK_LLM: str = Field(
-        default="openai/gpt-4o-mini", description="Fallback LLM model"
-    )
+    FALLBACK_LLM: str = Field(default="openai/gpt-4o-mini", description="Fallback LLM model")
     EMBED_MODEL: str = Field(
         default="text-embedding-3-small", description="Default embedding model"
     )
@@ -34,9 +32,7 @@ class Settings(BaseSettings):
 
     # Cache Configuration
     ENABLE_CACHE: bool = Field(default=True, description="Enable caching globally")
-    REDIS_URL: str = Field(
-        default="redis://localhost:6379/0", description="Redis connection URL"
-    )
+    REDIS_URL: str = Field(default="redis://localhost:6379/0", description="Redis connection URL")
     CACHE_TTL: int = Field(default=86400, description="Cache TTL in seconds (1 day)")
     SEMANTIC_CACHE_THRESHOLD: float = Field(
         default=0.93,
@@ -52,13 +48,10 @@ class Settings(BaseSettings):
     )
 
     # Observability
-    JAEGER_AGENT_HOST: str = Field(
-        default="localhost", description="Jaeger agent host"
+    OTEL_EXPORTER_OTLP_ENDPOINT: str = Field(
+        default="http://localhost:4317", description="OTLP gRPC collector endpoint"
     )
-    JAEGER_AGENT_PORT: int = Field(default=6831, description="Jaeger agent port")
-    ENABLE_TRACING: bool = Field(
-        default=True, description="Enable OpenTelemetry tracing"
-    )
+    ENABLE_TRACING: bool = Field(default=True, description="Enable OpenTelemetry tracing")
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = Field(
         default="INFO", description="Logging level"
     )
@@ -75,9 +68,7 @@ class Settings(BaseSettings):
     )
 
     # Cost tracking
-    TRACK_COST: bool = Field(
-        default=True, description="Track token usage and cost metrics"
-    )
+    TRACK_COST: bool = Field(default=True, description="Track token usage and cost metrics")
 
     model_config = SettingsConfigDict(
         env_file=".env",

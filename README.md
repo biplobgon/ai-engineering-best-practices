@@ -290,6 +290,14 @@ print(f"Total cost today: ${sum(stats['usd_cost'].values()):.4f}")
 
 ## Testing & Quality
 
+### CI checks
+
+- Pull requests and pushes check Ruff and Black on added/modified Python files, all core modules with mypy, fast offline unit tests plus coverage, and the installed SDK container smoke test. The separate full-tree style audit reports existing Ruff/Black debt without blocking incremental PRs. New or changed Python files must pass strict style checks; this is not a claim that the whole legacy tree is clean.
+- `labs/2027/` is for standalone Python 3.12 scripts that run their own assertions/tests without provider keys; CI executes them with `python -I scripts/check_labs.py` (60-second limit per lab).
+- The SDK now exports traces through OTLP/gRPC, including to Jaeger at `http://localhost:4317`. Replace the old `JAEGER_AGENT_HOST` and `JAEGER_AGENT_PORT` settings with `OTEL_EXPORTER_OTLP_ENDPOINT`. Use HTTPS for remote collectors when TLS is required. Set `ENABLE_TRACING=false` for offline tests.
+- Run `uv sync --extra dev` for CI dependencies. For local transformer embedding models, use `uv sync --extra embeddings` (or `--all-extras`). The root Dockerfile is an SDK smoke image, not a deployed API server.
+
+
 **Phase 2 includes:**
 - 18 unit tests covering all core modules
 - Config validation, Pydantic schema tests, model router tests
