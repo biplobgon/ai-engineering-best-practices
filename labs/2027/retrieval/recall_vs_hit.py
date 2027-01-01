@@ -19,7 +19,6 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from statistics import mean
 
-
 type Query = tuple[Sequence[str], Sequence[str] | None]
 
 

@@ -9,18 +9,19 @@ Design principles:
 """
 
 import functools
+import inspect
 import logging
 import time
-from typing import Any, Callable, TypeVar
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 from opentelemetry import trace
-from opentelemetry.exporter.jaeger.thrift import JaegerExporter
+from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
 from core.config import get_settings
-
 
 logger = logging.getLogger(__name__)
 
@@ -47,15 +48,12 @@ def _get_tracer() -> trace.Tracer:
         # Create tracer provider
         provider = TracerProvider(resource=resource)
 
-        # Add Jaeger exporter
+        # Add OTLP exporter (Jaeger accepts OTLP on port 4317).
         try:
-            jaeger_exporter = JaegerExporter(
-                agent_host_name=settings.JAEGER_AGENT_HOST,
-                agent_port=settings.JAEGER_AGENT_PORT,
-            )
-            provider.add_span_processor(BatchSpanProcessor(jaeger_exporter))
+            exporter = OTLPSpanExporter(endpoint=settings.OTEL_EXPORTER_OTLP_ENDPOINT)
+            provider.add_span_processor(BatchSpanProcessor(exporter))
         except Exception as e:
-            logger.warning(f"Failed to initialize Jaeger exporter: {e}")
+            logger.warning(f"Failed to initialize OTLP exporter: {e}")
 
         # Set global tracer provider
         trace.set_tracer_provider(provider)
@@ -148,7 +146,7 @@ def traced(span_name: str) -> Callable[[F], F]:
                     raise
 
         # Return appropriate wrapper based on function type
-        if functools.iscoroutinefunction(func):
+        if inspect.iscoroutinefunction(func):
             return async_wrapper  # type: ignore
         else:
             return sync_wrapper  # type: ignore

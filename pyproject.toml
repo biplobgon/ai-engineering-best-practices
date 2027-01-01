@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68.0", "wheel"]
+requires = ["setuptools>=77.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Production-grade handbook for modern AI engineering: LLMs, RAG, agents, observability, cost optimization."
 readme = "README.md"
 requires-python = ">=3.12"
-license = { text = "MIT" }
+license = "MIT"
 authors = [{ name = "AI Engineer", email = "ai-engineer@example.com" }]
 
 dependencies = [
@@ -24,7 +24,6 @@ dependencies = [
     
     # Async + HTTP
     "httpx>=0.27.0",
-    "asyncio-contextmanager>=1.0.0",
     
     # Caching + storage
     "redis>=5.0.0",
@@ -34,7 +33,7 @@ dependencies = [
     # Observability
     "opentelemetry-api>=1.24.0",
     "opentelemetry-sdk>=1.24.0",
-    "opentelemetry-exporter-jaeger-thrift>=1.24.0",
+    "opentelemetry-exporter-otlp-proto-grpc>=1.24.0",
     "opentelemetry-instrumentation>=0.45b0",
     "opentelemetry-instrumentation-requests>=0.45b0",
     "opentelemetry-instrumentation-httpx>=0.45b0",
@@ -48,7 +47,6 @@ dependencies = [
     "typer>=0.12.0",
     
     # Embeddings + retrieval
-    "sentence-transformers>=3.0.0",
     "scikit-learn>=1.4.0",  # for cosine similarity, etc.
     
     # Data processing
@@ -56,6 +54,7 @@ dependencies = [
     
     # Utilities
     "python-dotenv>=1.0.0",
+    "jinja2>=3.1.0",
     "structlog>=24.1.0",  # structured logging
     "tqdm>=4.66.0",
 ]
@@ -79,6 +78,9 @@ frameworks = [
     "langgraph>=0.1.0",
 ]
 
+# Optional local embedding models
+embeddings = ["sentence-transformers>=3.0.0"]
+
 # Eval + benchmarking
 eval = [
     "ragas>=0.1.0",
@@ -99,7 +101,7 @@ docs = [
 
 # All
 all = [
-    "ai-engineering-best-practices[dev,frameworks,eval,deploy,docs]"
+    "ai-engineering-best-practices[dev,frameworks,embeddings,eval,deploy,docs]"
 ]
 
 [project.urls]
@@ -108,8 +110,9 @@ Documentation = "https://ai-engineering-best-practices.readthedocs.io"
 Repository = "https://github.com/YOUR_GITHUB/ai-engineering-best-practices.git"
 Issues = "https://github.com/YOUR_GITHUB/ai-engineering-best-practices/issues"
 
-[tool.setuptools]
-packages = ["core", "fundamentals", "prompt_engineering", "rag", "agents"]
+[tool.setuptools.packages.find]
+include = ["core", "core.*"]
+namespaces = false
 
 [tool.ruff]
 line-length = 100
@@ -128,13 +131,11 @@ select = [
 ]
 ignore = [
     "E501",   # line too long (black handles it)
-    "W503",   # line break before binary operator
 ]
 
 [tool.ruff.lint.isort]
 known-first-party = ["core", "fundamentals", "prompt_engineering", "rag", "agents"]
-lines-after-imports = 2
-multi-line-string-start-quote = '"'
+lines-after-imports = -1
 
 [tool.black]
 line-length = 100

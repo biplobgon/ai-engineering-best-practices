@@ -4,19 +4,18 @@ LLM client implementation using LiteLLM.
 Provides unified async interface for LLM calls across providers.
 """
 
-import hashlib
 import logging
 import time
-from typing import Any, AsyncIterator
+from collections.abc import AsyncIterator
+from typing import Any
 
 import litellm
 from litellm import acompletion, aembedding
 
 from core.config import get_settings
 from core.retry import policy_llm_rate_limit
-from core.schemas import Chunk, LLMResponse, Message, TokenUsage
+from core.schemas import Chunk, LLMResponse
 from core.telemetry import meters, traced
-
 
 logger = logging.getLogger(__name__)
 
@@ -165,6 +164,7 @@ async def chat(
             model=model,
             cached=False,
             finish_reason=finish_reason,
+            tool_calls=None,
             raw=response.model_dump() if hasattr(response, "model_dump") else None,
         )
 
@@ -232,7 +232,11 @@ async def stream(
                 continue
 
             delta = chunk_data.choices[0].delta
-            content = delta.get("content", "") if isinstance(delta, dict) else getattr(delta, "content", "")
+            content = (
+                delta.get("content", "")
+                if isinstance(delta, dict)
+                else getattr(delta, "content", "")
+            )
             finish_reason = chunk_data.choices[0].finish_reason
 
             if content:
