@@ -8,7 +8,8 @@ Design principles:
 """
 
 import logging
-from typing import Any, Callable, TypeVar
+from collections.abc import Callable
+from typing import Any, TypeVar, cast
 
 from tenacity import (
     RetryCallState,
@@ -16,9 +17,7 @@ from tenacity import (
     retry_if_exception_type,
     stop_after_attempt,
     wait_exponential,
-    wait_fixed,
 )
-
 
 logger = logging.getLogger(__name__)
 
@@ -31,9 +30,7 @@ def _log_retry(retry_state: RetryCallState) -> None:
         "Retrying after failure",
         extra={
             "attempt": retry_state.attempt_number,
-            "exception": str(retry_state.outcome.exception())
-            if retry_state.outcome
-            else None,
+            "exception": str(retry_state.outcome.exception()) if retry_state.outcome else None,
         },
     )
 
@@ -43,7 +40,7 @@ def _is_retryable_http_error(exception: Exception) -> bool:
     # Handle common HTTP exceptions
     if hasattr(exception, "status_code"):
         status = exception.status_code
-        return status == 429 or 500 <= status < 600
+        return bool(status == 429 or 500 <= status < 600)
 
     # Handle timeout errors
     if isinstance(exception, TimeoutError):
@@ -51,10 +48,7 @@ def _is_retryable_http_error(exception: Exception) -> bool:
 
     # Handle connection errors
     error_name = type(exception).__name__
-    if any(
-        err in error_name.lower()
-        for err in ["timeout", "connection", "network", "ratelimit"]
-    ):
+    if any(err in error_name.lower() for err in ["timeout", "connection", "network", "ratelimit"]):
         return True
 
     return False
@@ -75,12 +69,15 @@ def policy_standard() -> Callable[[F], F]:
 
     Backoff: wait 1s, 2s, 4s between retries.
     """
-    return retry(
-        retry=retry_if_exception_type((Exception,)),
-        wait=wait_exponential(multiplier=1, min=1, max=10),
-        stop=stop_after_attempt(3),
-        before_sleep=_log_retry,
-        reraise=True,
+    return cast(
+        Callable[[F], F],
+        retry(
+            retry=retry_if_exception_type((Exception,)),
+            wait=wait_exponential(multiplier=1, min=1, max=10),
+            stop=stop_after_attempt(3),
+            before_sleep=_log_retry,
+            reraise=True,
+        ),
     )
 
 
@@ -96,12 +93,15 @@ def policy_idempotent() -> Callable[[F], F]:
     Idempotent GET/read operations only.
     Backoff: wait 1s, 2s, 4s between retries.
     """
-    return retry(
-        retry=retry_if_exception_type((Exception,)),
-        wait=wait_exponential(multiplier=1, min=1, max=10),
-        stop=stop_after_attempt(3),
-        before_sleep=_log_retry,
-        reraise=True,
+    return cast(
+        Callable[[F], F],
+        retry(
+            retry=retry_if_exception_type((Exception,)),
+            wait=wait_exponential(multiplier=1, min=1, max=10),
+            stop=stop_after_attempt(3),
+            before_sleep=_log_retry,
+            reraise=True,
+        ),
     )
 
 
@@ -115,21 +115,24 @@ def policy_llm_rate_limit() -> Callable[[F], F]:
 
     Backoff: wait 2s, 4s, 8s, 16s, 32s between retries.
     """
-    return retry(
-        retry=retry_if_exception_type((Exception,)),
-        wait=wait_exponential(multiplier=2, min=2, max=60),
-        stop=stop_after_attempt(5),
-        before_sleep=_log_retry,
-        reraise=True,
+    return cast(
+        Callable[[F], F],
+        retry(
+            retry=retry_if_exception_type((Exception,)),
+            wait=wait_exponential(multiplier=2, min=2, max=60),
+            stop=stop_after_attempt(5),
+            before_sleep=_log_retry,
+            reraise=True,
+        ),
     )
 
 
 def policy_no_retry() -> Callable[[F], F]:
     """No retry policy (fail immediately)."""
-    return retry(stop=stop_after_attempt(1), reraise=True)
+    return cast(Callable[[F], F], retry(stop=stop_after_attempt(1), reraise=True))
 
 
 # Convenience decorator for immediate use
-def with_retry(func: F) -> F:
+def with_retry[Func: Callable[..., Any]](func: Func) -> Func:
     """Apply standard retry policy to a function."""
     return policy_standard()(func)

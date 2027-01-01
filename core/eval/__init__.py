@@ -12,7 +12,6 @@ import logging
 from core.llm import chat
 from core.schemas import EvalScore
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -58,8 +57,8 @@ Reasoning: <explanation>
     # Parse response
     try:
         lines = response.text.strip().split("\n")
-        score_line = [l for l in lines if l.startswith("Score:")][0]
-        reasoning_line = [l for l in lines if l.startswith("Reasoning:")][0]
+        score_line = [line for line in lines if line.startswith("Score:")][0]
+        reasoning_line = [line for line in lines if line.startswith("Reasoning:")][0]
 
         score = float(score_line.split(":")[-1].strip())
         reasoning = reasoning_line.split(":", 1)[-1].strip()
@@ -98,7 +97,9 @@ async def answer_relevancy(response: str, query: str) -> float:
     Returns:
         Score 0-1
     """
-    rubric = "How well does the response answer the query? Score 1.0 if fully answers, 0.0 if unrelated."
+    rubric = (
+        "How well does the response answer the query? Score 1.0 if fully answers, 0.0 if unrelated."
+    )
     result = await judge(prediction=response, reference=query, rubric=rubric)
     return result.score
 
@@ -121,48 +122,3 @@ async def context_precision(
     rubric = "Is the context relevant to generating this response? Score 1.0 if all context chunks are useful, 0.0 if irrelevant."
     result = await judge(prediction=response, reference=combined_context, rubric=rubric)
     return result.score
-
-
-async def faithfulness(response: str, context: str) -> float:
-    """
-    RAGAS: Is response faithful to context?
-
-    Args:
-        response: LLM response
-        context: Retrieved context
-
-    Returns:
-        Score 0-1
-    """
-    raise NotImplementedError
-
-
-async def answer_relevancy(response: str, query: str) -> float:
-    """
-    RAGAS: How well does response answer query?
-
-    Args:
-        response: LLM response
-        query: User query
-
-    Returns:
-        Score 0-1
-    """
-    raise NotImplementedError
-
-
-async def context_precision(
-    response: str,
-    context: list[str],
-) -> float:
-    """
-    RAGAS: Is context relevant to response?
-
-    Args:
-        response: LLM response
-        context: List of context chunks
-
-    Returns:
-        Score 0-1
-    """
-    raise NotImplementedError
